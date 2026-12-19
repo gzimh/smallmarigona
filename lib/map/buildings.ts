@@ -17,6 +17,11 @@ export function projectToImage(file: BuildingsFile, e: number, n: number, h: num
 export class BuildingPicker {
   constructor(readonly tiles: TiledData) {}
 
+  async loadAt(ix: number, iy: number) {
+    await this.tiles.loadAt(ix, iy);
+    return this.at(ix, iy);
+  }
+
   /** Building id under a mosaic pixel (0 = none, or its tile hasn't loaded yet). */
   at(ix: number, iy: number): number {
     const p = this.tiles.rgb(ix, iy);

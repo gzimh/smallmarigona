@@ -9,6 +9,7 @@ const eslintConfig = defineConfig([
     ".next/**",
     "out/**",
     "build/**",
+    "macos/build/**",
     "next-env.d.ts",
     // Node/Python pipeline scripts are not part of the web app
     "pipeline/**",

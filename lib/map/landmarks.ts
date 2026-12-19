@@ -1,4 +1,6 @@
-import type { ViewLike } from "./renderer";
+import type { BuildingsFile } from "../types";
+import { projectToImage } from "./buildings";
+import type { MapRenderer } from "./renderer";
 
 /** public/data/landmarks.json (curated in pipeline/landmarks.json, positioned by export_web.py). */
 export interface Landmark {
@@ -20,88 +22,64 @@ export interface LandmarksFile {
   landmarks: Landmark[];
 }
 
-const S2 = Math.SQRT1_2;
-
-/** Map labels for landmarks: small pins with names, drawn on the 2D overlay and clickable. */
+/** Position the landmark buttons above the blur, in the same order as the map data. */
 export class LandmarkLayer {
-  private boxes: { lm: Landmark; x0: number; y0: number; x1: number; y1: number }[] = [];
+  private last = "";
+  private points: [number, number][];
 
-  constructor(readonly file: LandmarksFile, private view: ViewLike, private npx: number, private mpp: number) {}
-
-  private screen(lm: Landmark): [number, number] {
-    const c = this.npx / 2;
-    const ix = c + (S2 * lm.e - S2 * lm.n) / this.mpp;
-    const iy = c - (0.5 * lm.e + 0.5 * lm.n + S2 * lm.h) / this.mpp;
-    return this.view.toCanvas(ix, iy);
+  constructor(readonly file: LandmarksFile, private view: MapRenderer, buildings: BuildingsFile) {
+    this.points = file.landmarks.map(lm => projectToImage(buildings, lm.e, lm.n, lm.h));
   }
 
-  draw(ctx: CanvasRenderingContext2D, selectedId: string | null, hoverId: string | null, night: number) {
-    const dpr = this.view.dpr;
-    const W = this.view.width, H = this.view.height;
-    const fs = Math.round(11.5 * dpr);
-    const pad = 5 * dpr, pinR = 4 * dpr, lift = 14 * dpr;
-    ctx.save();
-    ctx.font = `600 ${fs}px -apple-system, system-ui, sans-serif`;
-    ctx.textBaseline = "middle";
-    this.boxes = [];
-    const placed: { x0: number; y0: number; x1: number; y1: number }[] = [];
-    // selected / hovered first so they always get their label; then the rest, nearest the bottom first
-    const order = this.file.landmarks
-      .map((lm) => ({ lm, p: this.screen(lm) }))
-      .filter(({ p: [x, y] }) => x > -60 && y > -60 && x < W + 60 && y < H + 60)
-      .sort((a, b) => Number(b.lm.id === selectedId) - Number(a.lm.id === selectedId) || Number(b.lm.id === hoverId) - Number(a.lm.id === hoverId) || b.p[1] - a.p[1]);
-    for (const { lm, p: [x, y] } of order) {
-      const active = lm.id === selectedId || lm.id === hoverId;
-      const label = lm.name;
-      const tw = ctx.measureText(label).width;
-      const bx0 = x - tw / 2 - pad - pinR, bx1 = x + tw / 2 + pad + pinR;
-      const by0 = y - lift - fs * 0.8, by1 = y - lift + fs * 0.8;
-      const overlaps = placed.some((q) => bx0 < q.x1 && bx1 > q.x0 && by0 < q.y1 && by1 > q.y0);
-      // stem + anchor dot
-      ctx.strokeStyle = night > 0.5 ? "rgba(255,240,215,.8)" : "rgba(43,39,36,.75)";
-      ctx.lineWidth = 1.2 * dpr;
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x, overlaps && !active ? y - 6 * dpr : by1);
-      ctx.stroke();
-      ctx.fillStyle = "#e07a5f";
-      ctx.beginPath();
-      ctx.arc(x, y, 2.6 * dpr, 0, Math.PI * 2);
-      ctx.fill();
-      if (overlaps && !active) {
-        // no room for the name: a small pin you can still click
-        this.boxes.push({ lm, x0: x - 8 * dpr, y0: y - 10 * dpr, x1: x + 8 * dpr, y1: y + 6 * dpr });
-        continue;
-      }
-      placed.push({ x0: bx0, y0: by0, x1: bx1, y1: by1 });
-      ctx.fillStyle = active ? "#2b2724" : "rgba(43,39,36,.86)";
-      ctx.beginPath();
-      ctx.roundRect(bx0, by0, bx1 - bx0, by1 - by0, (by1 - by0) / 2);
-      ctx.fill();
-      if (active) {
-        ctx.strokeStyle = "#e07a5f";
-        ctx.lineWidth = 1.5 * dpr;
-        ctx.stroke();
-      }
-      ctx.fillStyle = "#e07a5f";
-      ctx.beginPath();
-      ctx.arc(bx0 + pad + pinR / 2 + 1, (by0 + by1) / 2, pinR / 1.4, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#f3ece0";
-      ctx.fillText(label, bx0 + pad + pinR * 1.6 + 2, (by0 + by1) / 2 + 0.5);
-      this.boxes.push({ lm, x0: bx0, y0: by0, x1: bx1, y1: by1 });
+  update(container: HTMLDivElement | null) {
+    if (!container) {
+      this.last = "";
+      return;
     }
-    ctx.restore();
-  }
+    const { width, height, dpr, off, scale } = this.view;
+    const key = [width, height, dpr, ...off, scale].join();
+    if (key === this.last) return;
+    this.last = key;
 
-  /** Landmark label under a point (CSS px), using the last drawn frame. */
-  pick(cssX: number, cssY: number): Landmark | null {
-    const x = cssX * this.view.dpr, y = cssY * this.view.dpr;
-    for (let i = this.boxes.length - 1; i >= 0; i--) {
-      const b = this.boxes[i];
-      if (x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1) return b.lm;
-    }
-    return null;
+    const gap = 13;
+    const placed: DOMRect[] = [];
+    const points = this.points.map(p => {
+      const [x, y] = this.view.toCanvas(...p);
+      return { x: Math.round(x / dpr), y: Math.round(y / dpr) };
+    });
+    const buttons = Array.from(container.querySelectorAll("button"));
+    const sizes = buttons.map(button => {
+      const label = button.querySelector("span")!;
+      return { label, w: label.offsetWidth, h: label.offsetHeight };
+    });
+
+    buttons.forEach((button, i) => {
+      const { x, y } = points[i];
+      const { label, w, h } = sizes[i];
+      const visible = x >= 0 && x <= width / dpr && y >= 0 && y <= height / dpr;
+      button.style.visibility = visible ? "visible" : "hidden";
+      if (!visible) return;
+      button.style.transform = `translate(${x}px, ${y}px)`;
+
+      // Try all four sides, leaving space for the other pins and their labels.
+      const left = Math.round(Math.max(4, Math.min(x - w / 2, width / dpr - w - 4)));
+      const top = Math.round(y - h / 2);
+      const box = [
+        new DOMRect(left, y - gap - h, w, h),
+        new DOMRect(x + gap, top, w, h),
+        new DOMRect(left, y + gap, w, h),
+        new DOMRect(x - gap - w, top, w, h),
+      ].find(({ left: l, top: t, right: r, bottom: b }) => {
+        if (l < 0 || t < 0 || r > width / dpr || b > height / dpr) return false;
+        if (points.some(p => p.x > l - gap && p.x < r + gap && p.y > t - gap && p.y < b + gap)) return false;
+        return !placed.some(q => l < q.right + 5 && r > q.left - 5 && t < q.bottom + 5 && b > q.top - 5);
+      });
+      label.style.visibility = box ? "inherit" : "hidden";
+      if (box) {
+        placed.push(box);
+        label.style.transform = `translate(${box.x - x}px, ${box.y - y}px)`;
+      }
+    });
   }
 
   forBuilding(buildingId: number): Landmark | null {

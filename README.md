@@ -14,15 +14,17 @@ the browser.
 
 ## What's on the map
 
-- Opens by falling through a layer of clouds (white by day, dusky blue at night) onto the map
+- Clouds part to reveal Marigona in a snow globe. Tap the glass to stir the snow.
+  Scroll, pinch or use + and − to zoom through the glass and back out. **Explore map** and
+  **Snow globe** take you straight to either end. The globe has decorative snow, while the
+  map follows the local weather. With reduced motion on, the flakes stay still.
 - Day and night illustrations, blended by the real sun position; rain, snow and PM2.5 smog from
   Open-Meteo (it keeps following the clock if it's offline)
 - Around the illustrated square, its real surroundings (a raw Google render, colour-matched); the
   camera can't zoom or pan past them
-- A thin blur layer on top of everything: clear inside an invisible perimeter about 20 m around the
-  neighbourhood, then gradually more blurred further out, like a tilt-shift photo. It only blurs
-  what's under it; the images and cars underneath are unchanged (`lib/map/perimeterBlur.ts`;
-  add `?perimeter` to the URL to see the line)
+- A thin blur layer over the map and cars. The view stays clear inside an invisible perimeter about 20 m around the
+  neighbourhood and gradually blurs further out. Landmark labels stay sharp. Add `?perimeter`
+  to the URL to see the boundary drawn by `lib/map/perimeterBlur.ts`.
 - Simulated traffic on the OpenStreetMap roads (car following, lights, give way), with demand from a
   one-time Google typical-week harvest; cars fade in and out at the illustration's edge
 - Parked cars as small 3D objects, clickable buildings (OpenStreetMap details) and researched
@@ -35,7 +37,16 @@ the browser.
 | `/`      | Interactive: pan, zoom, click buildings, time/weather sliders, play a day           |
 | `/frame` | Photo frame: no controls or cursor, slow camera drift, always live, dims at night, keeps the screen awake, reloads daily |
 
+Tap the Marigona header to open the controls. **Play a day** runs through
+24 hours in 30 seconds. **Weather & air** lets you adjust rain, snow and haze. Choose **Go live**
+to return to local conditions. Use the pin button to hide or show landmark names.
+
+You can also use the arrow keys to pan, `+` and `-` to zoom, and Tab and Enter to select a landmark.
+Press Esc to close its details.
+
 ## Run
+
+Put the [exported map](#data) in `public/data/` first. Without it, the app shows a setup message.
 
 ```bash
 npm install

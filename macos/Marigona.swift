@@ -63,6 +63,20 @@ final class SiteSchemeHandler: NSObject, WKURLSchemeHandler {
     }
 }
 
+/// Send trackpad pinches to the map at the pointer, leaving the window controls at their usual size.
+final class MapWebView: WKWebView {
+    override func magnify(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        let y = isFlipped ? point.y : bounds.height - point.y
+        evaluateJavaScript("""
+            document.elementFromPoint(\(point.x), \(y))?.dispatchEvent(new WheelEvent("wheel", {
+              clientX: \(point.x), clientY: \(y), ctrlKey: true, deltaY: \(-100 * event.magnification),
+              bubbles: true, cancelable: true
+            }))
+            """)
+    }
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate {
     var window: NSWindow!
     var webView: WKWebView!
@@ -77,7 +91,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         config.setURLSchemeHandler(SiteSchemeHandler(root: site), forURLScheme: scheme)
         config.mediaTypesRequiringUserActionForPlayback = []
 
-        webView = WKWebView(frame: .zero, configuration: config)
+        webView = MapWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = self
         webView.allowsMagnification = false
         webView.allowsBackForwardNavigationGestures = false

@@ -296,10 +296,11 @@ export class MapRenderer implements ViewLike {
     return [(ix - this.off[0]) * this.scale, (iy - this.off[1]) * this.scale];
   }
 
-  draw(f: FrameUniforms) {
+  draw(f: FrameUniforms, inGlobe = false) {
     const gl = this.gl, pyr = this.pyr;
     this.frameNo++;
-    this.clampView();
+    // The glass frames a wider view than the backdrop. Keep the street map bounded.
+    if (!inGlobe) this.clampView();
     const bg = [0.94 + (0.10 - 0.94) * f.nightK, 0.91 + (0.10 - 0.91) * f.nightK, 0.85 + (0.14 - 0.85) * f.nightK];
     gl.clearColor(bg[0], bg[1], bg[2], 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
@@ -313,8 +314,7 @@ export class MapRenderer implements ViewLike {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, this.backdrop.tex);
       const [x0, y0, x1, y1] = this.backdrop.rect;
-      const [rx0, ry0] = this.toCanvas(x0, y0), [rx1, ry1] = this.toCanvas(x1, y1);
-      gl.uniform4f(ub("uRect"), rx0, ry0, rx1, ry1);
+      gl.uniform4f(ub("uRect"), 0, 0, this.width, this.height);
       gl.uniform4f(ub("uBack"), x0, y0, x1, y1);
       gl.uniform2f(ub("uRes"), this.width, this.height);
       gl.uniform2f(ub("uOff"), this.off[0], this.off[1]);
