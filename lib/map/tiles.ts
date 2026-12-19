@@ -76,7 +76,8 @@ export interface DataTileInfo {
  * pixel whose tile isn't loaded yet and asks for it, so callers just try again next frame.
  */
 export class TiledData {
-  private tiles = new Map<number, { d: Uint8ClampedArray; w: number; h: number } | null>();   // null = loading
+  private tiles = new Map<number, { d: Uint8ClampedArray; w: number; h: number }>();
+  private pending = new Map<number, Promise<void>>();
   /** Number of tiles loaded so far (lets callers notice new data arriving). */
   loadedCount = 0;
 
@@ -89,17 +90,20 @@ export class TiledData {
   private ensure(tx: number, ty: number, priority: number) {
     const k = this.key(tx, ty);
     if (this.tiles.has(k)) return;
-    this.tiles.set(k, null);
+    if (this.pending.has(k)) return this.pending.get(k);
     const p = this.loader.request(`${this.baseUrl}/${tx}_${ty}`, `${this.baseUrl}/${tx}_${ty}.png`, priority);
-    p?.then((bmp) => {
-      if (!bmp) { this.tiles.delete(k); return; }
+    if (!p) return;
+    const loading = p.then((bmp) => {
+      if (!bmp) return;
       const c = new OffscreenCanvas(bmp.width, bmp.height);
       const ctx = c.getContext("2d", { willReadFrequently: true, colorSpace: "srgb" })!;
       ctx.drawImage(bmp, 0, 0);
       this.tiles.set(k, { d: ctx.getImageData(0, 0, bmp.width, bmp.height).data, w: bmp.width, h: bmp.height });
       this.loadedCount++;
       bmp.close();
-    });
+    }).finally(() => this.pending.delete(k));
+    this.pending.set(k, loading);
+    return loading;
   }
 
   /**
@@ -114,6 +118,13 @@ export class TiledData {
     for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) this.ensure(tx, ty, priority);
   }
 
+  /** Wait for a single point, even when the whole viewport is too large to prefetch. */
+  loadAt(ix: number, iy: number) {
+    const { tile, factor, cols, rows } = this.info;
+    const x = Math.floor(ix * factor / tile), y = Math.floor(iy * factor / tile);
+    if (x >= 0 && x < cols && y >= 0 && y < rows) return this.ensure(x, y, 1);
+  }
+
   /** RGB of the layer pixel covering mosaic pixel (ix, iy), or null if outside / not loaded yet. */
   rgb(ix: number, iy: number): [number, number, number] | null {
     const { tile, factor, cols, rows } = this.info;
@@ -122,7 +133,6 @@ export class TiledData {
     if (x < 0 || y < 0 || tx >= cols || ty >= rows) return null;
     const t = this.tiles.get(this.key(tx, ty));
     if (t === undefined) { this.ensure(tx, ty, 10); return null; }
-    if (t === null) return null;
     const lx = x - tx * tile, ly = y - ty * tile;
     if (lx >= t.w || ly >= t.h) return null;
     const k = (ly * t.w + lx) * 4;

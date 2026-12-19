@@ -7,6 +7,7 @@ const staticExport = process.env.KOSMAPS_EXPORT === "1";
 const nextConfig: NextConfig = staticExport
   ? { output: "export" }
   : {
+      devIndicators: false,
       async headers() {
         return [
           {

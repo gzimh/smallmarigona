@@ -1,49 +1,42 @@
 import type { Building } from "@/lib/types";
+import type { Landmark } from "@/lib/map/landmarks";
+import { LandmarkBody } from "./LandmarkInfo";
+import { Icon } from "./MapIcons";
 import styles from "./LiveMap.module.css";
 
-export default function BuildingCard({ building: b, onClose, children }: { building: Building; onClose: () => void; children?: React.ReactNode }) {
+interface Props {
+  building?: Building;
+  landmark: Landmark | null;
+  onClose: () => void;
+}
+
+export default function BuildingCard({ building: b, landmark, onClose }: Props) {
+  // Landmark summaries can give a more accurate floor count than the height estimate.
+  const floors = b?.levels || (!landmark && b?.levels_est);
+  const title = landmark?.name || b?.name || b?.addr || b?.use;
   return (
-    <div className={styles.card}>
-      <button className={styles.close} title="Close" onClick={onClose}>
-        ✕
-      </button>
-      <div className={styles.kicker}>{children ? "LANDMARK" : "SELECTED"}</div>
-      <h2>{b.name || b.use}</h2>
-      {b.addr && <p>{b.addr}</p>}
-      <p>
-        {b.start && `Built ${b.start} · `}
-        {b.levels ? (
-          `${b.levels} stories`
-        ) : (
-          <>
-            ~{b.levels_est} stories <span className={styles.muted}>(estimated)</span>
-          </>
-        )}
-      </p>
-      {b.name && <p>{b.use}</p>}
-      <p>
-        About {Math.round(b.height * 3.28084)} ft tall ({Math.round(b.height)} m)
-      </p>
-      {b.inside.length > 0 && (
+    <aside className={styles.card} aria-labelledby="place">
+      <button className={styles.close} aria-label="Close details" onClick={onClose}><Icon name="close" /></button>
+      <div className={styles.kicker}>{landmark?.kind || (title !== b?.use ? b?.use : "Building details")}</div>
+      <h2 id="place">{title}</h2>
+      {landmark?.local && landmark.local !== title && <p className={styles.muted}>{landmark.local}</p>}
+      {b && (
         <>
-          <p className={styles.muted} style={{ marginTop: 8 }}>
-            Inside
+          {b.addr && b.addr !== title && <p>{b.addr}</p>}
+          <p className={styles.muted}>
+            {b.start && `Built ${b.start} · `}
+            {!!floors && `${b.levels ? "" : "About "}${floors} ${Number(floors) === 1 ? "floor" : "floors"} · `}
+            {Math.round(b.height)} m ({Math.round(b.height * 3.28084)} ft) tall
           </p>
-          <ul>
-            {b.inside.map((n) => (
-              <li key={n}>{n}</li>
-            ))}
-          </ul>
+          {b.inside.length > 0 && <p>Inside · {b.inside.join(", ")}</p>}
         </>
       )}
-      {children}
-      <div className={styles.source}>
-        Outline, name, address, use: OpenStreetMap. Height: measured from Google 3D tiles (private prototype
-        only).{" "}
-        <a href={`https://www.openstreetmap.org/${b.osm}`} target="_blank" rel="noopener noreferrer">
-          View on OSM ↗
-        </a>
-      </div>
-    </div>
+      {landmark && <LandmarkBody lm={landmark} />}
+      {b && (
+        <div className={styles.source}>
+          Building details from <a href={`https://www.openstreetmap.org/${b.osm}`} target="_blank" rel="noopener noreferrer">OpenStreetMap ↗</a>. Height estimated from Google 3D tiles.
+        </div>
+      )}
+    </aside>
   );
 }
