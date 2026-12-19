@@ -8,7 +8,7 @@ import { PerimeterBlur } from "@/lib/map/perimeterBlur";
 import { MapRenderer, pickTileFormat } from "@/lib/map/renderer";
 import { TiledData, TileLoader } from "@/lib/map/tiles";
 import { lightingFor, sunElevation } from "@/lib/sun";
-import { dateForMinutes, localMinutesNow, localWeekdayNow } from "@/lib/time";
+import { dateFor, localTimeNow } from "@/lib/time";
 import { profileAt, typicalDemand, weatherEffect, type TrafficProfile } from "@/lib/traffic/demand";
 import { RoadNetwork, type RoadsFile } from "@/lib/traffic/network";
 import { TrafficRenderer } from "@/lib/traffic/render";
@@ -76,7 +76,7 @@ export default function LiveMap({ frame = false }: { frame?: boolean }) {
   const [labels, setLabels] = useState(true);
   const pins = useRef<HTMLDivElement>(null);
   const pickVersion = useRef(0);
-  const [conditions, setConditions] = useState<Conditions>({ minutes: 0, rain: 0, snow: 0, pm: 10 });
+  const [conditions, setConditions] = useState<Conditions>(() => ({ ...localTimeNow(), rain: 0, snow: 0, pm: 10 }));
   const [live, setLive] = useState(true);
   const [playing, setPlaying] = useState(false);
   const [weather, setWeather] = useState<Weather | null>(null);
@@ -108,7 +108,7 @@ export default function LiveMap({ frame = false }: { frame?: boolean }) {
   useEffect(() => { weatherRef.current = weather; }, [weather]);
 
   const applyLive = useCallback((w: Weather | null) => {
-    setConditions({ minutes: localMinutesNow(), rain: w?.rain ?? 0, snow: w?.snow ?? 0, pm: w?.pm ?? 10 });
+    setConditions({ ...localTimeNow(), rain: w?.rain ?? 0, snow: w?.snow ?? 0, pm: w?.pm ?? 10 });
   }, []);
 
   /** A landmark can be a building or a point on the map. Both share one card and URL. */
@@ -182,7 +182,6 @@ export default function LiveMap({ frame = false }: { frame?: boolean }) {
       if (cancelled) return;
       if (!bf) return setLoad({ kind: "missing" });
       const octx = ov.getContext("2d")!;
-      let weekday = localWeekdayNow();
       const phone = Math.min(window.innerWidth, window.innerHeight) < 700;
 
       const idTiles = new TiledData(loader, `${TILES}/idmap`, m.data.idmap);
@@ -206,6 +205,7 @@ export default function LiveMap({ frame = false }: { frame?: boolean }) {
 
       const trafficInputs = () => {
         const c = conditionsRef.current;
+        const weekday = new Date(Date.UTC(c.year, 0, c.day + 1)).getUTCDay();
         const w = weatherEffect(c.rain, c.snow);
         // Google's typical week if it was harvested, else the hand-tuned profile
         const base = profile ? profileAt(profile, c.minutes, weekday) : { demand: typicalDemand(c.minutes, weekday), speed: 1 };
@@ -238,7 +238,7 @@ export default function LiveMap({ frame = false }: { frame?: boolean }) {
         if (b) select(b.id);
       }
       applyLive(null);
-      conditionsRef.current = { ...conditionsRef.current, minutes: localMinutesNow() };
+      conditionsRef.current = { ...conditionsRef.current, ...localTimeNow() };
       sim?.seedCars(trafficInputs());
       setLoad({ kind: "ready" });
 
@@ -257,8 +257,7 @@ export default function LiveMap({ frame = false }: { frame?: boolean }) {
       refreshWeather();
       timers.push(setInterval(refreshWeather, WEATHER_REFRESH_MS));
       timers.push(setInterval(() => {
-        weekday = localWeekdayNow();
-        if (liveRef.current) setConditions((c) => ({ ...c, minutes: localMinutesNow() }));
+        if (liveRef.current) setConditions((c) => ({ ...c, ...localTimeNow() }));
       }, CLOCK_REFRESH_MS));
       if (sim && !frame) {
         setCars(sim.cars.length);
@@ -298,7 +297,7 @@ export default function LiveMap({ frame = false }: { frame?: boolean }) {
             introScale(introStartRef.current, now, home, view.minZoom));
         }
         const c = conditionsRef.current;
-        const elev = sunElevation(dateForMinutes(c.minutes), m.lat, m.lon);
+        const elev = sunElevation(dateFor(c), m.lat, m.lon);
         const { nightK } = lightingFor(elev);
         const uniforms = { nightK, rain: c.rain, snow: c.snow, smog: smogFromPm(c.pm), time: t };
         view.draw(uniforms);
@@ -527,7 +526,7 @@ export default function LiveMap({ frame = false }: { frame?: boolean }) {
             conditions={conditions}
             weather={weather}
             weatherFailed={weatherFailed}
-            elevation={sunElevation(dateForMinutes(conditions.minutes), meta.lat, meta.lon)}
+            elevation={sunElevation(dateFor(conditions), meta.lat, meta.lon)}
             live={live}
             playing={playing}
             onChange={onSlider}

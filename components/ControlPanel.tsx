@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Conditions, Weather } from "@/lib/types";
-import { formatMinutes } from "@/lib/time";
+import { formatDay, formatMinutes, yearLength } from "@/lib/time";
+import Forecast, { degrees, WeatherIcon } from "./Forecast";
 import { Icon, Villa } from "./MapIcons";
 import styles from "./LiveMap.module.css";
 
@@ -11,6 +12,7 @@ const SLIDERS = [
 ] as const;
 
 interface Props {
+  celebration?: string | null;
   conditions: Conditions;
   weather: Weather | null;
   weatherFailed: boolean;
@@ -25,21 +27,35 @@ interface Props {
   onToggle: () => void;
 }
 
-function weatherIcon(desc: string, night: boolean) {
-  if (desc.includes("snow")) return "snow";
-  if (/rain|shower|drizzle|storm/.test(desc)) return "rain";
-  if (desc.includes("clear")) return night ? "moon" : "sun";
-  return "cloud";
+const FORECAST_KEY = "smallmarigona.weatherCard";
+
+// The panel mounts once the map is ready in the browser.
+function initialForecast() {
+  try {
+    const saved = localStorage.getItem(FORECAST_KEY);
+    if (saved !== null) return saved === "1";
+  } catch { /* Storage may be disabled. */ }
+  return window.matchMedia("(min-width: 901px) and (min-height: 700px)").matches;
 }
 
 export default function ControlPanel({
-  conditions, weather, weatherFailed, elevation, live, playing, onChange, onLive, onTogglePlay, traffic, open, onToggle,
+  celebration, conditions, weather, weatherFailed, elevation, live, playing, onChange, onLive, onTogglePlay, traffic, open, onToggle,
 }: Props) {
   const [adjusting, setAdjusting] = useState(false);
+  const [forecastOpen, setForecastOpen] = useState(initialForecast);
   const minutes = Math.floor(conditions.minutes);
   const time = formatMinutes(minutes);
-  const night = elevation < 0;
-  const status = !live ? (playing ? "Playing" : "Manual") : weatherFailed ? "Weather offline" : "Checking weather…";
+  const day = formatDay(conditions.year, conditions.day);
+  const lastDay = yearLength(conditions.year) - 1;
+  const toggleForecast = () => {
+    setForecastOpen(!forecastOpen);
+    try { localStorage.setItem(FORECAST_KEY, forecastOpen ? "0" : "1"); } catch { /* Storage may be disabled. */ }
+  };
+  const mode = playing ? "Playing" : "Manual";
+  const sky = weather && (
+    <WeatherIcon code={weather.code} isDay={weather.isDay} fog={weather.fog} size={open ? 40 : 24} />
+  );
+  const status = weatherFailed ? "Weather offline" : "Checking weather…";
 
   return (
     <section className={styles.panel} aria-label="Map controls">
@@ -49,7 +65,12 @@ export default function ControlPanel({
           <h1>Marigona</h1>
           <div className={styles.location}>Preoc, Kosovo</div>
         </div>
-        {!open && <span className={styles.compactTime}>{live && <i className={styles.dot} />}{time}</span>}
+        <div className={open ? styles.clock : styles.compactTime}>
+          <span>{live && <i className={styles.dot} />}{time}</span>
+          {!open && weather && !weatherFailed
+            ? <span>{sky}{degrees(weather.temp)}</span>
+            : <small>{live ? day : mode}</small>}
+        </div>
         <button
           className={styles.expand}
           aria-label={open ? "Hide controls" : "Show controls"}
@@ -62,22 +83,36 @@ export default function ControlPanel({
       </header>
 
       <div id="conditions" hidden={!open}>
-        <div className={styles.clock}>
-          <label htmlFor="s-minutes">{time}</label>
-          <div className={styles.summary}>
-            {live && weather && !weatherFailed ? (
-              <>
-                <Icon name={weatherIcon(weather.desc, night)} size={22} />
-                <div><strong>{Math.round(weather.temp)}°C</strong><div>{weather.desc}</div></div>
-              </>
-            ) : (
-              <>
-                <Icon name={night ? "moon" : "sun"} size={20} />
-                <div><strong>{status}</strong><div>Sun {Math.round(elevation)}°</div></div>
-              </>
-            )}
+        {weather ? (
+          <div className={styles.forecast} data-sky={!weather.isDay ? "night" : weather.code < 2 ? "clear" : "cloudy"}>
+            <button
+              className={styles.summary}
+              onClick={toggleForecast}
+              aria-expanded={forecastOpen}
+              aria-controls="forecast"
+              aria-label="Today’s forecast"
+              aria-describedby="temperature reading"
+            >
+              {sky}
+              <strong id="temperature">{degrees(weather.temp)}C</strong>
+              <span id="reading">
+                <span>{!live && !weatherFailed && "Now · "}{weather.desc}</span>
+                <small>High {degrees(weather.today.high)} · Low {degrees(weather.today.low)}</small>
+              </span>
+              <Icon name={forecastOpen ? "up" : "down"} size={16} />
+            </button>
+            {weatherFailed && <div className={styles.notice}>{status}</div>}
+            <div id="forecast" hidden={!forecastOpen}>
+              <Forecast weather={weather} failed={weatherFailed} showing={live ? null : `${day}, ${time}`} />
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className={styles.unavailable}>
+            <Icon name={elevation < 0 ? "moon" : "sun"} size={20} />
+            <strong>{status}</strong>
+            <span>Sun {Math.round(elevation)}°</span>
+          </div>
+        )}
         <input
           className={styles.time}
           id="s-minutes"
@@ -100,6 +135,21 @@ export default function ControlPanel({
             <Icon name={playing ? "pause" : "play"} size={15} />{playing ? "Pause" : "Play a day"}
           </button>
         </div>
+        <label className={styles.row}>
+          Date
+          <input
+            type="range"
+            aria-label="Date"
+            aria-valuetext={day}
+            min={0}
+            max={lastDay}
+            value={conditions.day}
+            style={{ backgroundImage: `linear-gradient(to right, var(--pine) ${100 * conditions.day / lastDay}%, var(--line) 0)` }}
+            onChange={e => onChange("day", e.target.valueAsNumber)}
+          />
+          <span>{day}</span>
+        </label>
+        {celebration && <div className={styles.detail}>{celebration}</div>}
         <button className={styles.setting} onClick={() => setAdjusting(!adjusting)} aria-expanded={adjusting} aria-controls="weather">
           <Icon name="settings" />Weather &amp; air
           <Icon name={adjusting ? "up" : "down"} size={16} />
@@ -125,11 +175,9 @@ export default function ControlPanel({
               </label>
             );
           })}
-          {live && weather && (
-            <div className={styles.detail}>
-              Sun {Math.round(elevation)}° · {weatherFailed ? "Last known weather" : "Local time in Preoc"}
-            </div>
-          )}
+          <div className={styles.detail}>
+            Sun {Math.round(elevation)}° · {live ? "Local time in Preoc" : "Simulated weather"}
+          </div>
         </div>
         {traffic && (
           <button className={styles.setting} role="switch" aria-label="Simulated traffic" aria-checked={traffic.on} onClick={traffic.onToggle}>

@@ -1,4 +1,4 @@
-/** Kosovo uses Central European Time; Europe/Belgrade is the IANA zone for it. */
+/** Kosovo uses Central European Time. */
 export const TIME_ZONE = "Europe/Belgrade";
 
 export const formatMinutes = (m: number) => {
@@ -6,28 +6,40 @@ export const formatMinutes = (m: number) => {
   return `${String(Math.floor(w / 60)).padStart(2, "0")}:${String(Math.floor(w % 60)).padStart(2, "0")}`;
 };
 
-// The map reads the clock on every frame. Reuse the time zone formatter.
 const localClock = new Intl.DateTimeFormat("en-GB", {
   timeZone: TIME_ZONE,
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
+  year: "numeric", month: "numeric", day: "numeric",
+  hour: "2-digit", minute: "2-digit", hourCycle: "h23",
 });
+const dayLabel = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short" });
 
-/** Minutes since local midnight in Prishtinë, right now. */
-export function localMinutesNow(): number {
-  const parts = localClock.formatToParts(new Date());
-  const get = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0);
-  return get("hour") * 60 + get("minute");
+/** Represent the local clock as UTC so the date slider works in any browser time zone. */
+function localClockAt(timestamp: number) {
+  const parts = localClock.formatToParts(timestamp);
+  const get = (key: string) => Number(parts.find((p) => p.type === key)?.value);
+  return Date.UTC(get("year"), get("month") - 1, get("day"), get("hour"), get("minute"));
 }
 
-/** Day of the week in Prishtinë right now (0 = Sunday). */
-export function localWeekdayNow(): number {
-  const wd = new Intl.DateTimeFormat("en-US", { timeZone: TIME_ZONE, weekday: "short" }).format(new Date());
-  return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(wd);
+const DAY = 86400000;
+
+export function localTimeNow() {
+  const now = new Date(localClockAt(Date.now()));
+  const year = now.getUTCFullYear();
+  const day = Math.floor((now.getTime() - Date.UTC(year, 0, 1)) / DAY);
+  return { year, day, minutes: now.getUTCHours() * 60 + now.getUTCMinutes() };
 }
 
-/** Today's date at local Prishtinë time `m` (minutes since midnight). */
-export function dateForMinutes(m: number): Date {
-  return new Date(Date.now() + (m - localMinutesNow()) * 60000);
+export function yearLength(year: number) {
+  return (Date.UTC(year + 1, 0, 1) - Date.UTC(year, 0, 1)) / DAY;
+}
+
+export function formatDay(year: number, day: number) {
+  return dayLabel.format(Date.UTC(year, 0, day + 1));
+}
+
+/** Convert a selected local time to an instant for the sun, including daylight saving time. */
+export function dateFor({ year, day, minutes }: ReturnType<typeof localTimeNow>) {
+  const local = Date.UTC(year, 0, day + 1) + minutes * 60000;
+  const estimate = Math.floor(local / 60000) * 60000 - 3600000;
+  return new Date(local - (localClockAt(estimate) - estimate));
 }

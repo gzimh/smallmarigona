@@ -34,9 +34,12 @@ the browser.
 | `/`      | Interactive: pan, zoom, click buildings, time/weather sliders, play a day           |
 | `/frame` | Photo frame: no controls or cursor, slow camera drift, always live, dims at night, keeps the screen awake, reloads daily |
 
-Tap the Marigona header to open the controls. **Play a day** runs through
-24 hours in 30 seconds. **Weather & air** lets you adjust rain, snow and haze. Choose **Go live**
-to return to local conditions. Use the pin button to hide or show landmark names.
+Tap the Marigona header to open the controls. Tap the temperature to see the six-hour forecast,
+air quality, wind, humidity, sunrise and sunset. The forecast stays live while you change the map.
+
+Use the date and time sliders to explore another day. **Play a day** runs through 24 hours in
+30 seconds. **Weather & air** lets you adjust rain, snow and haze. Choose **Go live** to return
+to local conditions. Use the pin button to hide or show landmark names.
 
 You can also use the arrow keys to pan, `+` and `-` to zoom, and Tab and Enter to select a landmark.
 Press Esc to close its details.
@@ -50,6 +53,10 @@ npm install
 npm run dev        # http://localhost:3000 and /frame
 npm run build      # also: npm run lint, npm run typecheck
 ```
+
+With the app running, use `npm run test:controls` to check the combined panel in Chromium.
+Run `npx playwright install chromium` first if needed. The tests use `http://127.0.0.1:3000/`
+unless you set `MAP_URL` to another local server.
 
 ### Photo frame
 

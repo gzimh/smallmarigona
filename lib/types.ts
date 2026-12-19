@@ -64,14 +64,36 @@ export interface MapMeta {
 
 export interface Weather {
   temp: number;
+  code: number;
+  isDay: boolean;
+  fog: number;
+  snowDepth: number;
+  feels: number | null;
+  humidity: number | null;
+  windKmh: number | null;
+  windDir: number | null;
+  aqi: number | null;
+  updated: string;
+  hours: { time: string; temp: number | null; code: number; isDay: boolean }[];
+  today: {
+    high: number | null;
+    low: number | null;
+    sunrise: string;
+    sunset: string;
+    rainChance: number | null;
+    rainMm: number | null;
+  };
   desc: string;
   rain: number;
   snow: number;
-  pm: number;
+  pm: number | null;
 }
 
 /** Everything the shader needs that the user (or live data) controls. */
 export interface Conditions {
+  year: number;
+  /** Day of the year, starting with 0 on 1 January. */
+  day: number;
   minutes: number;
   rain: number;
   snow: number;
